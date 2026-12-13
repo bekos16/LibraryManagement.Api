@@ -1,3 +1,4 @@
+using LibraryManagement.Api.Controllers;
 using LibraryManagement.Api.Endpoints;
 using Scalar.AspNetCore;
 
@@ -5,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddOpenApi();
+builder.Services.AddControllers();
 
 var app = builder.Build();
 
@@ -25,5 +27,6 @@ app.MapGet("/", () => new Dictionary<string, string>
 
 
 app.MapCategoryEndpoints();
+app.MapControllers();
 
 app.Run();
