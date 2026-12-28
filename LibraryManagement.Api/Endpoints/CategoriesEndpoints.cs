@@ -1,4 +1,5 @@
 ﻿using LibraryManagement.Api.DataAccess;
+using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.Api.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -31,14 +32,21 @@ public static class CategoriesEndpoints
           group.MapDelete("/{id:int}", Delete)
                .ProducesProblem(StatusCodes.Status404NotFound);
      }
-     private static async Task<Ok<List<Category>>> GetAll(LibraryDbContext dbContext)
+     private static async Task<Ok<List<ReadCategoryDto>>> GetAll(LibraryDbContext dbContext)
      {
 
           var categories = await dbContext.Categories.ToListAsync();
-          return TypedResults.Ok(categories);
+
+          var readDtos = categories.Select(category => 
+               new ReadCategoryDto
+               {
+                    Id = category.Id,
+                    Name = category.Name
+               }).ToList();
+          return TypedResults.Ok(readDtos);
      }
 
-     private static async Task<Results<Ok<Category>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext)
+     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext)
      {
           var selectedCategory = await dbContext.Categories.FindAsync(id);
 
@@ -47,32 +55,48 @@ public static class CategoriesEndpoints
                return TypedResults.Problem(detail: $"A category with Id {id} not found.", statusCode:StatusCodes.Status404NotFound);
           }
 
-          return TypedResults.Ok(selectedCategory);
+          var readDto = new ReadCategoryDto
+          {
+               Id = selectedCategory.Id,
+               Name = selectedCategory.Name
+          };
+
+          return TypedResults.Ok(readDto);
      }
 
-     private static async Task<Results<CreatedAtRoute<Category>, ProblemHttpResult>> Create(Category category, LibraryDbContext dbContext)
+     private static async Task<Results<CreatedAtRoute<ReadCategoryDto>, ProblemHttpResult>> Create(CreateCategoryDto createDto, LibraryDbContext dbContext)
      {
-          if (string.IsNullOrWhiteSpace(category.Name))
+          if (string.IsNullOrWhiteSpace(createDto.Name))
           {
                return TypedResults.Problem(detail: $"A category name cannot be empty.",
                     statusCode: StatusCodes.Status400BadRequest);
           }
 
-          if (await dbContext.Categories.AnyAsync(existingCategory => existingCategory.Name == category.Name))
+          if (await dbContext.Categories.AnyAsync(existingCategory => existingCategory.Name == createDto.Name))
           {
-               return TypedResults.Problem(detail: $"A category with Name {category.Name} already exists.",
+               return TypedResults.Problem(detail: $"A category with Name {createDto.Name} already exists.",
                     statusCode: StatusCodes.Status409Conflict);
           }
+
+          var category = new Category
+          {
+               Name = createDto.Name
+          };
           
           dbContext.Categories.Add(category);
           await dbContext.SaveChangesAsync();
-          
-          return TypedResults.CreatedAtRoute(category, "GetCategoryById", new { id = category.Id });
+
+          var readDto = new ReadCategoryDto
+          {
+               Id = category.Id,
+               Name = category.Name
+          };
+          return TypedResults.CreatedAtRoute(readDto, "GetCategoryById", new { id = category.Id });
      }
 
-     private static async Task<Results<Ok<Category>, ProblemHttpResult>> Update(int id, Category updatedCategory, LibraryDbContext dbContext)
+     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> Update(int id, UpdateCategoryDto updateDto, LibraryDbContext dbContext)
      {
-          if (string.IsNullOrWhiteSpace(updatedCategory.Name))
+          if (string.IsNullOrWhiteSpace(updateDto.Name))
           {
                return TypedResults.Problem(detail: $"A category name cannot be empty.",
                     statusCode: StatusCodes.Status400BadRequest);
@@ -85,16 +109,22 @@ public static class CategoriesEndpoints
                return TypedResults.Problem(detail: $"A category with Id {id} has not been found.", statusCode:StatusCodes.Status404NotFound);
           }
 
-          if (await dbContext.Categories.AnyAsync(category => category.Id != id && category.Name == updatedCategory.Name))
+          if (await dbContext.Categories.AnyAsync(category => category.Id != id && category.Name == updateDto.Name))
           {
-               return TypedResults.Problem(detail: $"A category with Name {updatedCategory.Name} already exists.",
+               return TypedResults.Problem(detail: $"A category with Name {updateDto.Name} already exists.",
                     statusCode: StatusCodes.Status409Conflict);
           }
 
-          existingCategory.Name = updatedCategory.Name;
+          existingCategory.Name = updateDto.Name;
           await dbContext.SaveChangesAsync();
+
+          var readDto = new ReadCategoryDto
+          {
+               Id = existingCategory.Id,
+               Name = existingCategory.Name
+          };
           
-          return TypedResults.Ok(existingCategory);
+          return TypedResults.Ok(readDto);
      }
 
      private static async Task<Results<NoContent, ProblemHttpResult>> Delete(int id, LibraryDbContext dbContext)
@@ -110,5 +140,5 @@ public static class CategoriesEndpoints
           await dbContext.SaveChangesAsync();
           
           return TypedResults.NoContent();
-     }
+     }  
 }
