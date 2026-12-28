@@ -1,6 +1,6 @@
 ﻿using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Categories;
-using LibraryManagement.Api.Entities;
+using LibraryManagement.Api.Mapping;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,21 +32,16 @@ public static class CategoriesEndpoints
           group.MapDelete("/{id:int}", Delete)
                .ProducesProblem(StatusCodes.Status404NotFound);
      }
-     private static async Task<Ok<List<ReadCategoryDto>>> GetAll(LibraryDbContext dbContext)
+     private static async Task<Ok<List<ReadCategoryDto>>> GetAll(LibraryDbContext dbContext, CategoryMapper mapper)
      {
-
           var categories = await dbContext.Categories.ToListAsync();
 
-          var readDtos = categories.Select(category => 
-               new ReadCategoryDto
-               {
-                    Id = category.Id,
-                    Name = category.Name
-               }).ToList();
+          var readDtos = categories.Select(mapper.ToReadDto).ToList();
+
           return TypedResults.Ok(readDtos);
      }
 
-     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext)
+     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext, CategoryMapper mapper)
      {
           var selectedCategory = await dbContext.Categories.FindAsync(id);
 
@@ -55,16 +50,10 @@ public static class CategoriesEndpoints
                return TypedResults.Problem(detail: $"A category with Id {id} not found.", statusCode:StatusCodes.Status404NotFound);
           }
 
-          var readDto = new ReadCategoryDto
-          {
-               Id = selectedCategory.Id,
-               Name = selectedCategory.Name
-          };
-
-          return TypedResults.Ok(readDto);
+          return TypedResults.Ok(mapper.ToReadDto(selectedCategory));
      }
 
-     private static async Task<Results<CreatedAtRoute<ReadCategoryDto>, ProblemHttpResult>> Create(CreateCategoryDto createDto, LibraryDbContext dbContext)
+     private static async Task<Results<CreatedAtRoute<ReadCategoryDto>, ProblemHttpResult>> Create(CreateCategoryDto createDto, LibraryDbContext dbContext, CategoryMapper mapper)
      {
           if (string.IsNullOrWhiteSpace(createDto.Name))
           {
@@ -78,23 +67,18 @@ public static class CategoriesEndpoints
                     statusCode: StatusCodes.Status409Conflict);
           }
 
-          var category = new Category
-          {
-               Name = createDto.Name
-          };
-          
+          var category = mapper.ToEntity(createDto);
+
           dbContext.Categories.Add(category);
           await dbContext.SaveChangesAsync();
 
-          var readDto = new ReadCategoryDto
-          {
-               Id = category.Id,
-               Name = category.Name
-          };
-          return TypedResults.CreatedAtRoute(readDto, "GetCategoryById", new { id = category.Id });
+          return TypedResults.CreatedAtRoute(
+               mapper.ToReadDto(category),
+               "GetCategoryById",
+               new { id = category.Id });
      }
 
-     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> Update(int id, UpdateCategoryDto updateDto, LibraryDbContext dbContext)
+     private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> Update(int id, UpdateCategoryDto updateDto, LibraryDbContext dbContext, CategoryMapper mapper)
      {
           if (string.IsNullOrWhiteSpace(updateDto.Name))
           {
@@ -115,16 +99,11 @@ public static class CategoriesEndpoints
                     statusCode: StatusCodes.Status409Conflict);
           }
 
-          existingCategory.Name = updateDto.Name;
+          mapper.UpdateEntity(updateDto, existingCategory);
+
           await dbContext.SaveChangesAsync();
 
-          var readDto = new ReadCategoryDto
-          {
-               Id = existingCategory.Id,
-               Name = existingCategory.Name
-          };
-          
-          return TypedResults.Ok(readDto);
+          return TypedResults.Ok(mapper.ToReadDto(existingCategory));
      }
 
      private static async Task<Results<NoContent, ProblemHttpResult>> Delete(int id, LibraryDbContext dbContext)

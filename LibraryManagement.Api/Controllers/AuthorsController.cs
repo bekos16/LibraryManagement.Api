@@ -1,6 +1,7 @@
 ﻿using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Authors;
 using LibraryManagement.Api.Entities;
+using LibraryManagement.Api.Mapping;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,29 +9,15 @@ namespace LibraryManagement.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthorsController : ControllerBase
+public class AuthorsController(LibraryDbContext dbContext, AuthorMapper mapper) : ControllerBase
 {
-    private readonly LibraryDbContext _dbContext;
-
-    public AuthorsController(LibraryDbContext dbContext)
-    {
-        _dbContext = dbContext;
-    }
-
     [HttpGet]
     [ProducesResponseType(typeof(List<ReadAuthorDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<ReadAuthorDto>>> GetAll()
     {
-        var authors = await _dbContext.Authors.ToListAsync();
+        var authors = await dbContext.Authors.ToListAsync();
 
-        var readDtos = authors.Select(author =>
-            new ReadAuthorDto
-            {
-                Id = author.Id,
-                FirstName = author.FirstName,
-                LastName = author.LastName,
-                YearOfBirth = author.YearOfBirth
-            }).ToList();
+        var readDtos = authors.Select(mapper.ToReadDto).ToList();
 
         return Ok(readDtos);
     }
@@ -40,7 +27,7 @@ public class AuthorsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReadAuthorDto>> GetById(int id)
     {
-        var selectedAuthor = await _dbContext.Authors.FindAsync(id);
+        var selectedAuthor = await dbContext.Authors.FindAsync(id);
         if (selectedAuthor is null)
         {
             return Problem(
@@ -48,15 +35,7 @@ public class AuthorsController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        var readDto = new ReadAuthorDto
-        {
-            Id = selectedAuthor.Id,
-            FirstName = selectedAuthor.FirstName,
-            LastName = selectedAuthor.LastName,
-            YearOfBirth = selectedAuthor.YearOfBirth
-        };
-
-        return Ok(readDto);
+        return Ok(mapper.ToReadDto(selectedAuthor));
     }
 
     [HttpPost]
@@ -71,28 +50,15 @@ public class AuthorsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var author = new Author
-        {
-            FirstName = createDto.FirstName,
-            LastName = createDto.LastName,
-            YearOfBirth = createDto.YearOfBirth
-        };
+        var author = mapper.ToEntity(createDto);
 
-        _dbContext.Authors.Add(author);
-        await _dbContext.SaveChangesAsync();
-
-        var readDto = new ReadAuthorDto
-        {
-            Id = author.Id,
-            FirstName = author.FirstName,
-            LastName = author.LastName,
-            YearOfBirth = author.YearOfBirth
-        };
+        dbContext.Authors.Add(author);
+        await dbContext.SaveChangesAsync();
 
         return CreatedAtAction(
             nameof(GetById),
             new { id = author.Id },
-            readDto);
+            mapper.ToReadDto(author));
     }
 
     [HttpPut("{id:int}")]
@@ -108,7 +74,7 @@ public class AuthorsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var existingAuthor = await _dbContext.Authors.FindAsync(id);
+        var existingAuthor = await dbContext.Authors.FindAsync(id);
         if (existingAuthor is null)
         {
             return Problem(
@@ -116,20 +82,11 @@ public class AuthorsController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        existingAuthor.FirstName = updateDto.FirstName;
-        existingAuthor.LastName = updateDto.LastName;
-        existingAuthor.YearOfBirth = updateDto.YearOfBirth;
-        await _dbContext.SaveChangesAsync();
+        mapper.UpdateEntity(updateDto, existingAuthor);
+        
+        await dbContext.SaveChangesAsync();
 
-        var readDto = new ReadAuthorDto
-        {
-            Id = existingAuthor.Id,
-            FirstName = existingAuthor.FirstName,
-            LastName = existingAuthor.LastName,
-            YearOfBirth = existingAuthor.YearOfBirth
-        };
-
-        return Ok(readDto);
+        return Ok(mapper.ToReadDto(existingAuthor));
     }
 
     [HttpDelete("{id:int}")]
@@ -137,7 +94,7 @@ public class AuthorsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult> Delete(int id)
     {
-        var authorToBeDeleted = await _dbContext.Authors.FindAsync(id);
+        var authorToBeDeleted = await dbContext.Authors.FindAsync(id);
         if (authorToBeDeleted is null)
         {
             return Problem(
@@ -145,8 +102,8 @@ public class AuthorsController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        _dbContext.Authors.Remove(authorToBeDeleted);
-        await _dbContext.SaveChangesAsync();
+        dbContext.Authors.Remove(authorToBeDeleted);
+        await dbContext.SaveChangesAsync();
 
         return NoContent();
     }
